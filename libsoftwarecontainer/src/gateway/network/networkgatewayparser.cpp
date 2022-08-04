@@ -156,7 +156,7 @@ bool NetworkGatewayParser::parseProtocol(const json_t *element,
     // Single Protocol
     if (json_is_string(element)) {
         std::string protocol = json_string_value(element);
-        if (protocal != nullptr) {
+        if (!protocol.empty()) {
             if (!isProtocolValid(protocol)) {
                 return false;
             }
@@ -173,7 +173,7 @@ bool NetworkGatewayParser::parseProtocol(const json_t *element,
                 return false;
             }
             std::string protocol = json_string_value(val);
-            if (protocal != nullptr) {
+            if (!protocol.empty()) {
                 if (!isProtocolValid(protocol)) {
                     return false;
                 }
