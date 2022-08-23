@@ -43,8 +43,6 @@ void ContainerUtilityInterface::removeOldContainers()
         log_error() << "An error occurred while trying to get container list";
         throw ContainerUtilityInterfaceError("An error occurred while trying to get container list");
     } else if (0 == num) {
-        delete containerNames;
-        delete containerList;
         return;
     }
 

@@ -111,7 +111,9 @@ bool NetworkGatewayParser::parsePort(const json_t *element, IPTableEntry::portFi
         auto portRange = json_string_value(element);
         ports.any = true;
         ports.multiport = true;
-        ports.ports = portRange;
+        if (portRange != nullptr) {
+            ports.ports = portRange;
+        }
     // Port formatted as a list of integers
     } else if (json_is_array(element)) {
         size_t ix;
@@ -154,10 +156,12 @@ bool NetworkGatewayParser::parseProtocol(const json_t *element,
     // Single Protocol
     if (json_is_string(element)) {
         std::string protocol = json_string_value(element);
-        if (!isProtocolValid(protocol)) {
-            return false;
+        if (!protocol.empty()) {
+            if (!isProtocolValid(protocol)) {
+                return false;
+            }
+            proto.push_back(protocol);
         }
-        proto.push_back(protocol);
     // Multiple protocols
     } else if (json_is_array(element)) {
         size_t ix;
@@ -168,14 +172,13 @@ bool NetworkGatewayParser::parseProtocol(const json_t *element,
                 log_error() << "Listed protocol is not valid";
                 return false;
             }
-
             std::string protocol = json_string_value(val);
-
-            if (!isProtocolValid(protocol)) {
-                return false;
+            if (!protocol.empty()) {
+                if (!isProtocolValid(protocol)) {
+                    return false;
+                }
+                proto.push_back(protocol);
             }
-
-            proto.push_back(protocol);
         }
     } else {
         log_error() << "Protocols specified in an invalid format";
