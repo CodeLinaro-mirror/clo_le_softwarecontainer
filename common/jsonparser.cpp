@@ -61,10 +61,11 @@ bool JSONParser::read(const json_t *element, const char *key, std::string &resul
         return false;
     }
 
-    result = json_string_value(value);
-    if (result.empty()) {
+    auto temp = json_string_value(value);
+    if(temp == nullptr) {
         return false;
     }
+    result = temp;
     return true;
 }
 
