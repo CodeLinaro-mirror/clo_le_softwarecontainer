@@ -224,7 +224,7 @@ int main(int argc, char **argv)
 
         // We may have had a value for this in the config, so we need to check it, to know
         // what bus we want to connect to on D-Bus.
-        if (config != nullptr) {
+        if (config) {
             useSessionBus = config->getBoolValue(ConfigDefinition::SC_GROUP,
                                              ConfigDefinition::SC_USE_SESSION_BUS_KEY);
         }

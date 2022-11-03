@@ -35,12 +35,12 @@ bool DeviceNodeLogic::updateDeviceList(Device &dev)
 {
     auto item = findDeviceByName(dev.getName());
 
-    if (item != nullptr) {
-        item->calculateDeviceMode(dev.getMode());
-    }
-    else {
+    if (!item) {
         auto newDevice = std::make_shared<Device>(dev);
         m_devList.push_back(std::move(newDevice));
+    }
+    else {
+        item->calculateDeviceMode(dev.getMode());
     }
 
     return true;
