@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2016-2017 Pelagicore AB
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -75,12 +76,15 @@ SoftwareContainer::SoftwareContainer(const ContainerID id,
     checkNetworkSettings();
 #endif // ENABLE_NETWORKGATEWAY
 
+    log_debug() << m_config->containername();
+
     m_container = std::shared_ptr<ContainerAbstractInterface>(
         new Container("SC-" + std::to_string(id),
                       m_config->containerConfigPath(),
                       m_containerRoot,
                       m_config->writeBufferEnabled(),
-                      m_config->containerShutdownTimeout()));
+                      m_config->containerShutdownTimeout(),
+                      m_config->containername()));
 
     if(!init()) {
         throw SoftwareContainerError("Could not initialize SoftwareContainer, container ID: "
