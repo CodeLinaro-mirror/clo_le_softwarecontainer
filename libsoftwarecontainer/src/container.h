@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2016-2017 Pelagicore AB
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -82,7 +83,8 @@ public:
               const std::string &configFile,
               const std::string &containerRoot,
               bool writeBufferEnabled = false,
-              int shutdownTimeout = 1);
+              int shutdownTimeout = 1,
+              const std::string &containername = nullptr);
 
     ~Container();
 
@@ -262,6 +264,9 @@ private:
     std::string m_containerRoot;
 
     bool m_writeBufferEnabled;
+
+    std::string m_containername;
+    bool isSCcontainer;
 
     // All environment variables set by gateways
     EnvironmentVariables m_gatewayEnvironmentVariables;

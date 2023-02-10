@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2016-2017 Pelagicore AB
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -16,7 +17,6 @@
  *
  * For further information see LICENSE
  */
-
 
 #include <vector>
 #include <fstream>
@@ -76,12 +76,14 @@ Container::Container(const std::string id,
                      const std::string &configFile,
                      const std::string &containerRoot,
                      bool writeBufferEnabled,
-                     int shutdownTimeout) :
+                     int shutdownTimeout,
+                     const std::string &containername) :
     m_configFile(configFile),
     m_id(id),
     m_containerRoot(containerRoot),
     m_writeBufferEnabled(writeBufferEnabled),
-    m_shutdownTimeout(shutdownTimeout)
+    m_shutdownTimeout(shutdownTimeout),
+    m_containername(containername)
 {
     init_lxc();
     log_debug() << "Container constructed with " << id;
@@ -167,23 +169,52 @@ bool Container::create()
 
     // Creating a new LXC pointer
     // After this point all failures should do rollback
-    m_container = lxc_container_new(containerID, nullptr);
+
+    log_debug() << m_containername;
+
+    struct lxc_container **containers = NULL;
+    char **containerNames = nullptr;
+    const char *basePath = lxc_get_global_config_item("lxc.lxcpath");
+    int Container_num = list_all_containers(basePath, &containerNames, &containers);
+
+    isSCcontainer = true;
+
+    for (int i=0; i < Container_num; i++){
+        if (!(m_containername.compare(std::string(containerNames[i])))) {
+            log_debug() << "load "+ m_containername + " directly";
+            log_debug() << "check compared name " << std::string(containerNames[i]);
+            m_container = containers[i];
+            isSCcontainer = false;
+            break;
+        }
+    }
+
+    if (isSCcontainer) {
+        log_debug() << "create containers";
+        m_container = lxc_container_new(containerID, nullptr);
+    }
+
     if (!m_container) {
         log_error() << "Error creating a new container";
         return rollbackCreate();
     }
 
-    if (m_container->is_defined(m_container)) {
-        log_error() << "ContainerID '" << containerID << "' is already in use.";
-        return rollbackCreate();
-    }
-    log_debug() << "Successfully created container struct";
+    if (isSCcontainer) {
+        if (m_container->is_defined(m_container)) {
+            log_error() << "ContainerID '" << containerID << "' is already in use.";
+            return rollbackCreate();
+        }
 
-    if (!m_container->load_config(m_container, configFile)) {
-        log_error() << "Error loading container config";
-        return rollbackCreate();
+        log_debug() << "Successfully created container struct";
 
+        log_debug() << "need load_config";
+
+        if (!m_container->load_config(m_container, configFile)) {
+            log_error() << "Error loading container config";
+            return rollbackCreate();
+        }
     }
+
     log_debug() << "Successfully loaded container config";
 
     // File system stuff
@@ -204,12 +235,15 @@ bool Container::create()
     }
 
     // Set the LXC template
-    int flags = 0;
-    std::vector<char *> argv;
-    if (!m_container->create(m_container, LXCTEMPLATE, nullptr, nullptr, flags, &argv[0])) {
-        log_error() << "Error creating container";
-        m_rootFSPath.assign("");
-        return rollbackCreate();
+    if (isSCcontainer){
+        log_debug() << "need lxc template";
+        int flags = 0;
+        std::vector<char *> argv;
+        if (!m_container->create(m_container, LXCTEMPLATE, nullptr, nullptr, flags, &argv[0])) {
+            log_error() << "Error creating container";
+            m_rootFSPath.assign("");
+            return rollbackCreate();
+        }
     }
 
     // Everything went fine, set state and return successfully.
@@ -282,7 +316,21 @@ bool Container::start(pid_t *pid)
     char commandSleepTime[] = "100000000";
     char* const args[] = { commandEnv, commandSleep, commandSleepTime, nullptr };
 
-    if (!m_container->start(m_container, false, args)) {
+    bool temp_start = true;
+
+    log_debug() << m_containername;
+
+    if (!isSCcontainer){
+        temp_start = !m_container->start(m_container, false, NULL);
+        log_debug() << "in our system containers";
+    }
+    else{
+        temp_start = !m_container->start(m_container, false, args);
+        log_debug() << "create new containers";
+        log_debug() << temp_start;
+    }
+
+    if (temp_start) {
         log_error() << "Error starting container";
         return false;
     }
@@ -501,6 +549,9 @@ bool Container::shutdown()
 
 bool Container::shutdown(unsigned int timeout)
 {
+    log_debug() << id();
+    log_debug() << m_containername;
+
     if (m_state < ContainerState::STARTED) {
         log_error() << "Trying to shutdown container that has not been started. Aborting";
         return false;
@@ -546,25 +597,30 @@ bool Container::destroy(unsigned int timeout)
         }
     }
 
+    if (isSCcontainer) {
+        // The container can not be destroyed unless the rootfs is unmounted
+        if (m_writeBufferEnabled)
+        {
+            log_debug() << "Unmounting the overlay rootfs";
+            if(-1 == umount(m_rootFSPath.c_str())) {
+                log_error() << "Unmounting the overlay rootfs failed: " << strerror(errno);
+                return false;
+            }
+        }
 
-    // The container can not be destroyed unless the rootfs is unmounted
-    if (m_writeBufferEnabled)
-    {
-        log_debug() << "Unmounting the overlay rootfs";
-        if(-1 == umount(m_rootFSPath.c_str())) {
-            log_error() << "Unmounting the overlay rootfs failed: " << strerror(errno);
+        // Destroy it!
+        bool success = m_container->destroy(m_container);
+        if (!success) {
+            log_error() << "Failed to destroy the container " << toString();
             return false;
         }
+
+        m_state = ContainerState::DESTROYED;
+    }
+    else {
+        log_debug() << "system container should not be destroy, shutdown only";
     }
 
-    // Destroy it!
-    bool success = m_container->destroy(m_container);
-    if (!success) {
-        log_error() << "Failed to destroy the container " << toString();
-        return false;
-    }
-
-    m_state = ContainerState::DESTROYED;
     return true;
 }
 
