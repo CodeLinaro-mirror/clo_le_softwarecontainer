@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2016-2017 Pelagicore AB
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -26,6 +27,8 @@
 #include "config/configdefinition.h"
 #include "config/softwarecontainerconfig.h"
 #include "capability/servicemanifestfileloader.h"
+
+#include <jansson.h>
 
 namespace softwarecontainer {
 
@@ -83,6 +86,56 @@ SoftwareContainerAgent::SoftwareContainerAgent(Glib::RefPtr<Glib::MainContext> m
     m_containerUtility->removeOldContainers();
     m_containerUtility->checkWorkspace();
 
+    json_error_t error;
+    json_t *root = json_load_file("/etc/lxc/containername/containername.json", 0, &error);
+
+    if (!root){
+        log_error() << "cannot parse json file";
+    }
+
+    json_t *value = json_object_get(root, "name");
+    if (!value) {
+        log_error() << "Could not fetch from json element";
+    }
+
+    if (!json_is_array(value)) {
+        log_error() << "json element is not a array";
+    }
+
+    log_debug() <<"array size : " << json_array_size(value);
+    sysContainer_cnt = json_array_size(value);
+
+    std::string containername;
+
+    for (int i=0; i < sysContainer_cnt; i++) {
+        containername = json_string_value(json_array_get(value,i));
+        log_debug() << "container name :" << containername;
+        sysContainer_name.push_back(containername);
+
+        std::string tempConfigPath = lxcConfigPath;
+        lxcConfigPath = "/etc/lxc/" + containername + "/config";
+        m_containerConfig = SoftwareContainerConfig(
+        #ifdef ENABLE_NETWORKGATEWAY
+                                                createBridge,
+                                                bridgeDevice,
+                                                bridgeIp,
+                                                bridgeNetmask,
+                                                bridgeNetmaskBits,
+                                                bridgeNetAddr,
+        #endif // ENABLE_NETWORKGATEWAY
+                                                lxcConfigPath,
+                                                sharedMountsDir,
+                                                shutdownTimeout,
+                                                containername);
+
+        createContainer("[{\"writeBufferEnabled\": false}]");
+        lxcConfigPath = tempConfigPath;
+        containername = "SCcontainer";
+    }
+
+    json_decref(root);
+    json_decref(value);
+
     m_containerConfig = SoftwareContainerConfig(
 #ifdef ENABLE_NETWORKGATEWAY
                                                 createBridge,
@@ -94,7 +147,8 @@ SoftwareContainerAgent::SoftwareContainerAgent(Glib::RefPtr<Glib::MainContext> m
 #endif // ENABLE_NETWORKGATEWAY
                                                 lxcConfigPath,
                                                 sharedMountsDir,
-                                                shutdownTimeout);
+                                                shutdownTimeout,
+                                                containername);
 
 }
 
@@ -133,6 +187,16 @@ std::vector<ContainerID> SoftwareContainerAgent::listContainers()
     std::vector<ContainerID> containerIDs;
     for (auto &cont : m_containers) {
         containerIDs.push_back(cont.first);
+    }
+
+    log_debug() << "There are "<< containerIDs.size() << " containers";
+    for (int i = 0; i < containerIDs.size(); i++) {
+        if (i < sysContainer_cnt) {
+            log_debug() << sysContainer_name[i];
+        }
+        else {
+            log_debug() << "SC-" << containerIDs[i];
+        }
     }
 
     return containerIDs;
@@ -244,17 +308,24 @@ void SoftwareContainerAgent::shutdownContainer(ContainerID containerID)
 {
     profilefunction("shutdownContainerFunction");
 
+    log_debug() << "containerID :" << containerID;
+
     SoftwareContainerPtr container = getContainer(containerID);
 
     int timeout = m_containerConfig.containerShutdownTimeout();
     container->shutdown(timeout);
 
-    try {
-        deleteContainer(containerID);
-    } catch (SoftwareContainerError &err) {
-        std::string errorMessage("Could not delete the container" + std::string(err.what()));
-        log_error() << errorMessage;
-        throw SoftwareContainerError(errorMessage);
+    if (((int) containerID + 1) > (sysContainer_cnt)) {
+        try {
+            deleteContainer(containerID);
+        } catch (SoftwareContainerError &err) {
+            std::string errorMessage("Could not delete the container" + std::string(err.what()));
+            log_error() << errorMessage;
+            throw SoftwareContainerError(errorMessage);
+        }
+    }
+    else {
+        log_debug() << "system container should not be delete";
     }
 }
 

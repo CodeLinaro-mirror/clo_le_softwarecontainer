@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2016-2017 Pelagicore AB
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -54,7 +55,8 @@ public:
 #endif // ENABLE_NETWORKGATEWAY
                             const std::string &containerConfigPath,
                             const std::string &sharedMountsDir,
-                            unsigned int containerShutdownTimeout);
+                            unsigned int containerShutdownTimeout,
+                            const std::string &containername);
 
     ~SoftwareContainerConfig() {}
 
@@ -81,6 +83,7 @@ public:
     std::string containerConfigPath() const;
     std::string sharedMountsDir() const;
     unsigned int containerShutdownTimeout() const;
+    std::string containername() const;
 
     /*
      * Getters for values that do not originate from the static configs and thus might be
@@ -89,6 +92,7 @@ public:
     bool writeBufferEnabled() const;
     bool temporaryFileSystemWriteBufferEnableds() const;
     unsigned int temporaryFileSystemSize() const;
+
 
 private:
 #ifdef ENABLE_NETWORKGATEWAY
@@ -103,6 +107,7 @@ private:
     std::string m_containerConfigPath;
     std::string m_sharedMountsDir;
     unsigned int m_containerShutdownTimeout;
+    std::string m_containername;
 
     bool m_writeBufferEnabled;
     bool m_temporaryFileSystemWriteBufferEnableds;

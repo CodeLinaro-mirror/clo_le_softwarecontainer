@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2016-2017 Pelagicore AB
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -106,6 +107,9 @@ public:
                            std::shared_ptr<ContainerUtilityInterface> utility);
 
     ~SoftwareContainerAgent();
+
+    int sysContainer_cnt;
+    std::vector<std::string> sysContainer_name;
 
     /**
      * @brief get a list of all containers
